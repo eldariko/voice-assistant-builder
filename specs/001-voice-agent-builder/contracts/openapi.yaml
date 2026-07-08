@@ -1,0 +1,244 @@
+openapi: 3.0.3
+info:
+  title: Voice Agent Builder API
+  version: 0.1.0
+  description: >
+    Contract for builder chat, browser web-call token generation, and Vapi-compatible webhook processing.
+servers:
+  - url: http://localhost:8000
+paths:
+  /api/builder/chat:
+    post:
+      summary: Mutate canonical voice agent spec from natural language input
+      operationId: builderChat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BuilderChatRequest'
+      responses:
+        '200':
+          description: Updated chat reply and validated spec snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuilderChatResponse'
+        '400':
+          description: Invalid request payload
+        '422':
+          description: Schema validation failure on mutation
+        '409':
+          description: Stale base revision conflict
+        '503':
+          description: LLM provider unavailable
+  /api/voice/generate-web-token:
+    post:
+      summary: Generate a short-lived Vapi Web SDK token for a browser call
+      operationId: generateWebToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebTokenRequest'
+      responses:
+        '200':
+          description: Browser call initialization payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebTokenResponse'
+        '400':
+          description: Invalid revision or missing browser call context
+        '503':
+          description: Provider unavailable
+        '409':
+          description: Stale revision conflict
+  /api/webhook/vapi:
+    post:
+      summary: Handle inbound Vapi tool-call and end-of-call events
+      operationId: webhookVapi
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VapiWebhookEnvelope'
+      responses:
+        '200':
+          description: Event accepted and processed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookAck'
+        '400':
+          description: Malformed payload
+        '409':
+          description: Duplicate/replayed event rejected
+components:
+  schemas:
+    QualificationCriteria:
+      type: object
+      required: [question, expected_criteria]
+      properties:
+        question:
+          type: string
+        expected_criteria:
+          type: string
+    BookingToolConfig:
+      type: object
+      required: [provider, booking_url]
+      properties:
+        provider:
+          type: string
+          enum: [calendly, hubspot, custom]
+        booking_url:
+          type: string
+    VoiceAgentSpec:
+      type: object
+      required:
+        - agent_id
+        - agent_name
+        - company_name
+        - business_context
+        - agent_goal
+        - tone
+        - qualification_pipeline
+      properties:
+        agent_id:
+          type: string
+        agent_name:
+          type: string
+        company_name:
+          type: string
+        business_context:
+          type: string
+        agent_goal:
+          type: string
+        tone:
+          type: string
+          enum: [professional, friendly, energetic, empathetic]
+        qualification_pipeline:
+          type: array
+          items:
+            $ref: '#/components/schemas/QualificationCriteria'
+        booking_config:
+          oneOf:
+            - $ref: '#/components/schemas/BookingToolConfig'
+            - type: 'null'
+    BuilderChatRequest:
+      type: object
+      required: [session_id, user_message]
+      properties:
+        session_id:
+          type: string
+        user_message:
+          type: string
+        base_revision_id:
+          type: string
+        current_spec:
+          oneOf:
+            - $ref: '#/components/schemas/VoiceAgentSpec'
+            - type: 'null'
+    BuilderChatResponse:
+      type: object
+      required: [chat_reply, updated_spec, revision_id]
+      properties:
+        chat_reply:
+          type: string
+        updated_spec:
+          $ref: '#/components/schemas/VoiceAgentSpec'
+        revision_id:
+          type: string
+        suggested_prompts:
+          type: array
+          description: >
+            Up to 3 dynamically generated, conversation-aware example
+            follow-up prompts reflecting the current configuration and
+            conversation state (FR-016). Defaults to an empty list when
+            suggestion generation is unavailable or fails, so the chat
+            mutation itself always succeeds without surfacing raw errors
+            (FR-011). Optional/nullable and additive for backward
+            compatibility; consumers that ignore this field are unaffected.
+          maxItems: 3
+          nullable: true
+          default: []
+          items:
+            type: string
+    WebTokenRequest:
+      type: object
+      required: [agent_id, revision_id]
+      properties:
+        agent_id:
+          type: string
+        revision_id:
+          type: string
+        spec:
+          $ref: '#/components/schemas/VoiceAgentSpec'
+    WebTokenResponse:
+      type: object
+      required: [status, provider, token, expires_in_seconds, browser_call_session_id, assistant_id]
+      properties:
+        status:
+          type: string
+          enum: [ready, failed]
+        provider:
+          type: string
+          enum: [vapi]
+        browser_call_session_id:
+          type: string
+        assistant_id:
+          type: string
+        token:
+          type: string
+        expires_in_seconds:
+          type: integer
+        message:
+          type: string
+    VapiWebhookToolCall:
+      type: object
+      required: [name, args]
+      properties:
+        name:
+          type: string
+        args:
+          type: object
+          additionalProperties: true
+    VapiWebhookEnvelope:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: object
+          required: [type, call]
+          properties:
+            type:
+              type: string
+              enum: [tool-calls, end-of-call-report]
+            call:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: string
+                customer:
+                  type: object
+                  properties:
+                    number:
+                      type: string
+            toolCalls:
+              type: array
+              items:
+                $ref: '#/components/schemas/VapiWebhookToolCall'
+    WebhookAck:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [accepted, rejected, duplicate]
+        event_id:
+          type: string
+        message:
+          type: string

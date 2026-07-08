@@ -1,0 +1,41 @@
+import pytest
+
+from app.builder import MutationUnavailableError, create_default_spec, mutate_spec_from_message
+
+
+def test_mutation_updates_only_requested_fields() -> None:
+    base = create_default_spec()
+    original_company = base.company_name
+    original_goal = base.agent_goal
+
+    _, updated, delta, _ = mutate_spec_from_message(base, "Change the agent name to David")
+
+    assert updated.agent_name == "David"
+    assert updated.company_name == original_company
+    assert updated.agent_goal == original_goal
+    assert "agent_name" in delta["changed_fields"]
+    assert "company_name" not in delta["changed_fields"]
+
+
+def test_mutation_adds_budget_qualification() -> None:
+    base = create_default_spec()
+    _, updated, _, _ = mutate_spec_from_message(base, "Set budget threshold to $10000")
+
+    assert len(updated.qualification_pipeline) == 1
+    assert "$10,000" in updated.qualification_pipeline[0].expected_criteria
+
+
+def test_mutation_returns_suggested_prompts_capped_at_three() -> None:
+    base = create_default_spec()
+    _, _, _, suggested_prompts = mutate_spec_from_message(base, "Change the agent name to David")
+
+    assert isinstance(suggested_prompts, list)
+    assert len(suggested_prompts) <= 3
+
+
+def test_mutation_fails_when_openai_key_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    base = create_default_spec()
+
+    with pytest.raises(MutationUnavailableError):
+        mutate_spec_from_message(base, "Change name to Alex")
