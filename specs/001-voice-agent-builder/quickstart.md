@@ -52,10 +52,15 @@ This guide validates the feature in the required delivery order:
 1. Open the Streamlit UI and click `Start Web Call`.
 2. Confirm the browser loads the Vapi Web SDK and requests microphone access.
 3. Confirm UI displays call state progression and a browser session identifier.
+4. Via chat, set a custom call introduction (e.g., `"Set the call intro to: Hi, this is Alex calling from Acme Corp on a quick qualification call."`). Confirm the right-pane JSON preview shows `call_intro_message` set to the requested text.
+5. Start a new browser call and confirm (via Vapi assistant payload or simulation log) that `first_message` matches the configured `call_intro_message` verbatim.
+6. Via chat, clear the intro (e.g., `"Remove the custom call intro"`). Confirm `call_intro_message` returns to null and the auto-generated intro derived from `agent_name` and `company_name` is used on the next call start.
 
 **Expected outcome**
 - Call start feedback is returned quickly.
 - No PSTN dial-out is required.
+- When `call_intro_message` is set, it is used as the exact Vapi `first_message`; when null, the auto-generated fallback intro is used.
+- The JSON preview stays in sync with the configured intro across all chat turns.
 
 ## Validation Scenario D (Post-simulation): Browser Call Failure Handling
 1. Deny microphone access or use an unsupported browser.

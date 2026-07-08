@@ -123,6 +123,16 @@
 - [x] T036 [US2] Persist browser call session lifecycle records in `app/database.py` and surface outcomes in `frontend/app.py`
 - [x] T046 [US2] Enforce latest-revision validation before `POST /api/voice/generate-web-token` execution in `app/builder.py` and `app/main.py`
 
+### Configurable Call Intro (FR-017 / SC-013)
+
+**Purpose**: Make the voice agent's first spoken line operator-controllable via a `call_intro_message` field on `VoiceAgentSpec`. Affects the schema, prompt compiler, Vapi assistant builder, and LLM mutation prompt.
+
+- [ ] T054 [P] [US2] Add `call_intro_message: str | None = None` to `VoiceAgentSpec` in `app/schemas.py` (optional, nullable, backward-compatible — null preserves existing auto-generated intro behavior); update `contracts/openapi.yaml` `VoiceAgentSpec` schema with the new nullable field and `maxLength: 500` description (FR-017)
+- [ ] T055 [US2] Update `build_vapi_browser_assistant` in `app/builder.py` to use `spec.call_intro_message` verbatim as the Vapi `first_message` parameter when set; fall back to `f"Hi, I'm {spec.agent_name} from {spec.company_name}. How can I help you today?"` when null (FR-017) — **depends on T054**
+- [ ] T056 [US2] Update `compile_vapi_prompt` in `app/builder.py`: when `spec.call_intro_message` is set, replace the hardcoded `"Begin the call by briefly introducing yourself as {agent_name} from {company_name}"` opening-behavior clause with `"Begin the call by delivering this exact introduction: {call_intro_message}"`; when null, leave the existing clause unchanged (FR-017) — **depends on T054**
+- [ ] T057 [US1/US2] Update the OpenAI system prompt in `_request_openai_mutation` (`app/builder.py`) to inform the LLM about `call_intro_message`: (a) when the operator's message references call opening, greeting, or introduction phrasing, set `call_intro_message` with the verbatim requested text; (b) when no intro instruction is given, preserve `call_intro_message` unchanged from the current spec; (c) null is valid when the operator explicitly asks to remove the custom intro (FR-017) — **depends on T054**
+- [ ] T058 [P] [US2] Add tests for configurable call intro in `tests/unit/test_builder.py` and `tests/contract/test_web_token.py`: (a) unit: `build_vapi_browser_assistant` with `call_intro_message` set → `first_message` matches verbatim; (b) unit: `build_vapi_browser_assistant` with `call_intro_message` null → auto-generated fallback used; (c) unit: `compile_vapi_prompt` with `call_intro_message` set → system prompt contains verbatim intro instruction; (d) unit: `compile_vapi_prompt` null → existing hardcoded clause unchanged; (e) contract: `VoiceAgentSpec` with `call_intro_message` accepted in `WebTokenRequest.spec` (FR-017, SC-013) — **depends on T054, T055, T056**
+
 **Checkpoint**: All user stories independently functional
 
 ---
@@ -164,6 +174,7 @@
 - In US1, T011-T013 can run in parallel
 - In US3, T021-T022 and T024-T025 can run in parallel
 - In US2, T030-T031 and T032 can run in parallel
+- In Configurable Call Intro: T054 is prerequisite; T055, T056, T057 can run in parallel after T054; T058 can run in parallel with T057 after T055 and T056 complete
 
 ## Implementation Strategy
 
@@ -173,4 +184,5 @@
 2. Deliver US1 (chat → spec → preview)
 3. Deliver US3 (webhook simulation)
 4. Deliver US2 (browser Vapi Web SDK call)
-5. Finish Phase 6 polish and demo flow
+5. Deliver Configurable Call Intro (T054 → T055/T056/T057 in parallel → T058)
+6. Finish Phase 6 polish and demo flow

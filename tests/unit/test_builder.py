@@ -1,6 +1,12 @@
 import pytest
 
-from app.builder import MutationUnavailableError, create_default_spec, mutate_spec_from_message
+from app.builder import (
+    MutationUnavailableError,
+    build_vapi_browser_assistant,
+    compile_vapi_prompt,
+    create_default_spec,
+    mutate_spec_from_message,
+)
 
 
 def test_mutation_updates_only_requested_fields() -> None:
@@ -39,3 +45,28 @@ def test_mutation_fails_when_openai_key_missing(monkeypatch: pytest.MonkeyPatch)
 
     with pytest.raises(MutationUnavailableError):
         mutate_spec_from_message(base, "Change name to Alex")
+
+
+def test_browser_assistant_starts_with_self_introduction() -> None:
+    assistant = build_vapi_browser_assistant(create_default_spec())
+
+    assert assistant["first_message"] == "Hi, I'm Assistant from Alta HQ. How can I help you today?"
+    assert assistant["first_message_mode"] == "assistant-speaks-first"
+
+
+def test_browser_assistant_uses_configured_call_intro_verbatim() -> None:
+    spec = create_default_spec()
+    spec.call_intro_message = "Hello, I'm Assistant from Alta HQ."
+
+    assistant = build_vapi_browser_assistant(spec)
+
+    assert assistant["first_message"] == "Hello, I'm Assistant from Alta HQ."
+
+
+def test_prompt_compiler_uses_configured_call_intro_verbatim() -> None:
+    spec = create_default_spec()
+    spec.call_intro_message = "Hello, I'm Assistant from Alta HQ."
+
+    prompt = compile_vapi_prompt(spec)
+
+    assert "Hello, I'm Assistant from Alta HQ." in prompt

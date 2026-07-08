@@ -21,6 +21,7 @@ class VoiceAgentSpec(BaseModel):
     business_context: str = Field(..., min_length=1)
     agent_goal: str = Field(..., min_length=1)
     tone: Literal["professional", "friendly", "energetic", "empathetic"] = "professional"
+    call_intro_message: str | None = Field(default=None, max_length=500)
     qualification_pipeline: list[QualificationCriteria] = Field(default_factory=list)
     booking_config: BookingToolConfig | None = None
 

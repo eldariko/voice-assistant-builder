@@ -119,6 +119,16 @@ components:
         tone:
           type: string
           enum: [professional, friendly, energetic, empathetic]
+        call_intro_message:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: >
+            Verbatim first spoken line of the voice agent at browser call startup.
+            Mapped directly to the Vapi firstMessage parameter and reflected in the
+            system-prompt opening-behavior instruction (FR-017). When null or absent,
+            an auto-generated introduction using agent_name and company_name is used
+            as fallback. Operators set or clear this field via the chat mutation flow.
         qualification_pipeline:
           type: array
           items:

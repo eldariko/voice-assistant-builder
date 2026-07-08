@@ -9,6 +9,7 @@ def _build_spec() -> dict:
         "business_context": "Outbound qualification",
         "agent_goal": "Book meetings",
         "tone": "professional",
+        "call_intro_message": "Hi, I'm Maria from Alta HQ.",
         "qualification_pipeline": [],
         "booking_config": None,
     }

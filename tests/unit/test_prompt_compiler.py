@@ -29,3 +29,8 @@ def test_prompt_compiler_preserves_qualification_ordering() -> None:
     first_idx = prompt.index("1. Question: What CRM do you use?")
     second_idx = prompt.index("2. Question: What is your monthly budget?")
     assert first_idx < second_idx
+
+
+def test_prompt_compiler_requires_an_opening_introduction() -> None:
+    prompt = compile_vapi_prompt(_spec())
+    assert "introducing yourself as Nora from Alta HQ" in prompt

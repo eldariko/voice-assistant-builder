@@ -11,6 +11,7 @@ Canonical, validated agent configuration used as the single source of truth.
 | business_context | string | Yes | Non-empty descriptive text |
 | agent_goal | string | Yes | Non-empty objective text |
 | tone | enum | Yes | professional\|friendly\|energetic\|empathetic |
+| call_intro_message | string \| null | No | Verbatim text spoken as the agent's first utterance at browser call start (mapped to Vapi `first_message`); null triggers auto-generated fallback from `agent_name` + `company_name`; ~500 chars recommended max |
 | qualification_pipeline | array\<QualificationCriteria\> | Yes | Ordered list, can be empty in initial draft |
 | booking_config | BookingToolConfig \| null | No | Null means scheduling bypassed |
 
@@ -18,6 +19,11 @@ Canonical, validated agent configuration used as the single source of truth.
 - One `BuilderSession` has one current `VoiceAgentSpec`.
 - One `VoiceAgentSpec` has many `QualificationCriteria` items.
 - One `VoiceAgentSpec` optionally has one `BookingToolConfig`.
+
+### call_intro_message behavior (FR-017)
+- When `call_intro_message` is set (non-null), it is used verbatim as the Vapi `first_message` parameter in `build_vapi_browser_assistant` and replaces the hardcoded opening-behavior clause in `compile_vapi_prompt`.
+- When `call_intro_message` is null, the system auto-generates the intro as `f"Hi, I'm {agent_name} from {company_name}. How can I help you today?"` for both the Vapi `first_message` and the system-prompt instruction.
+- Operators set or clear this field through the existing chat mutation flow; no new endpoint is needed.
 
 ## Entity: QualificationCriteria
 Question and expected acceptance rule for qualification.

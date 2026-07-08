@@ -41,6 +41,10 @@ def create_default_spec() -> VoiceAgentSpec:
     )
 
 
+def _default_call_intro_message(spec: VoiceAgentSpec) -> str:
+    return f"Hi, I'm {spec.agent_name} from {spec.company_name}. How can I help you today?"
+
+
 def _request_openai_mutation(current_spec: VoiceAgentSpec, user_message: str) -> BuilderMutationResult:
     settings = get_settings()
     if not settings.openai_api_key:
@@ -76,6 +80,9 @@ def _request_openai_mutation(current_spec: VoiceAgentSpec, user_message: str) ->
                         "Rules:\n"
                         "- Preserve every field unless explicitly requested to change it.\n"
                         "- Keep updated_spec fully valid against VoiceAgentSpec.\n"
+                        "- If the user asks to change how the call opens, set call_intro_message to the exact\n"
+                        "  wording they request; if they do not mention the intro, preserve call_intro_message.\n"
+                        "- If the user explicitly asks to remove the custom intro, set call_intro_message to null.\n"
                         "- Never omit required fields.\n"
                         "- suggested_prompts must contain at most 3 short, actionable strings "
                         "(or an empty list if nothing relevant comes to mind)."
@@ -135,11 +142,21 @@ def compile_vapi_prompt(spec: VoiceAgentSpec) -> str:
     else:
         questions = "No qualification questions configured yet. Ask one discovery question before proceeding."
 
+    intro_message = spec.call_intro_message or _default_call_intro_message(spec)
+    if spec.call_intro_message:
+        opening_behavior = f"Begin the call by delivering this exact introduction: {intro_message}."
+    else:
+        opening_behavior = (
+            f"Begin the call by briefly introducing yourself as {spec.agent_name} from {spec.company_name} "
+            "before asking the first question."
+        )
+
     return (
         f"You are {spec.agent_name}, a voice assistant representing {spec.company_name}.\n\n"
         f"Business context:\n{spec.business_context}\n\n"
         f"Objective:\n{spec.agent_goal}\n\n"
         f"Tone: {spec.tone}.\n"
+        f"Opening behavior:\n{opening_behavior}\n\n"
         "Conversation rules:\n"
         "1. Ask one question at a time.\n"
         "2. Validate responses against criteria.\n"
@@ -152,8 +169,11 @@ def compile_vapi_prompt(spec: VoiceAgentSpec) -> str:
 def build_vapi_browser_assistant(spec: VoiceAgentSpec) -> dict[str, Any]:
     settings = get_settings()
     assistant_name = spec.agent_name.strip() or "Voice Agent"
+    intro_message = spec.call_intro_message or _default_call_intro_message(spec)
     return {
         "name": assistant_name,
+        "first_message": intro_message,
+        "first_message_mode": "assistant-speaks-first",
         "model": {
             "provider": "openai",
             "model": settings.vapi_model,

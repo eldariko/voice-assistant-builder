@@ -86,6 +86,10 @@ SC-012).
 - [x] Dynamic suggested-prompt generation (FR-016/SC-012) requires no changes to `VoiceAgentSpec` or
       the canonical mutation flow; it adds a single additive field to `BuilderChatResponse` and to
       `contracts/openapi.yaml`, keeping backward compatibility for any consumer ignoring the field.
+- [ ] Configurable call intro (FR-017/SC-013): `call_intro_message` added as an optional nullable
+      field to `VoiceAgentSpec`; backward-compatible (existing configs with null behave identically
+      to current behavior). No new endpoint, no new schema entity, no extra LLM call. Satisfies KISS
+      — single field addition, two-function update in `app/builder.py`.
 
 ## Project Structure
 
@@ -166,6 +170,43 @@ architecture:
 This reuses the existing OpenAI call, the existing chat response contract
 (one added optional-with-default field), and the existing chat pane — no new
 endpoints, schemas, or external services.
+
+## Technical Approach: Configurable Call Intro (US2, FR-017/SC-013)
+
+Small, additive change to the existing US2 browser-call flow — not a new
+architecture:
+
+1. **`app/schemas.py`**: Add `call_intro_message: str | None = None` to
+   `VoiceAgentSpec`. Optional, nullable, backward-compatible (null = auto-
+   generated fallback). No migration needed; existing records without the field
+   default to null.
+
+2. **`app/builder.py` — `build_vapi_browser_assistant`**: When
+   `spec.call_intro_message` is set (non-null, non-empty), use it verbatim as
+   the Vapi `first_message` parameter. When null, fall back to the current
+   auto-generated string: `f"Hi, I'm {spec.agent_name} from {spec.company_name}.
+   How can I help you today?"`.
+
+3. **`app/builder.py` — `compile_vapi_prompt`**: When `spec.call_intro_message`
+   is set, replace the hardcoded `"Begin the call by briefly introducing yourself
+   as {agent_name} from {company_name}"` opening-behavior clause with
+   `"Begin the call by delivering this exact introduction: {call_intro_message}"`.
+   When null, the existing clause is used unchanged.
+
+4. **`app/builder.py` — `_request_openai_mutation` system prompt**: Extend the
+   rules section to inform the LLM about `call_intro_message`: when the operator's
+   message references call opening, greeting, or introduction phrasing, the LLM
+   should set `call_intro_message` with the requested verbatim text; when the
+   operator's message does not reference the intro, `call_intro_message` must be
+   preserved unchanged from the current spec. Clearing the field (setting to null)
+   is valid when the operator explicitly asks to remove the custom intro.
+
+5. **`specs/001-voice-agent-builder/contracts/openapi.yaml`**: `call_intro_message`
+   added as a nullable, optional property on `VoiceAgentSpec` (maxLength: 500).
+   Additive change; consumers that ignore the field are unaffected.
+
+This touches three locations in one existing file (`app/builder.py`) and one
+schema file (`app/schemas.py`) — no new endpoints, services, or state machines.
 
 ## Complexity Tracking
 
