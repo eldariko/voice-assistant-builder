@@ -1,65 +1,70 @@
 # Voice Agent Builder MVP
 
-Simulation-first MVP for building and testing a voice agent workflow:
-1. chat -> spec mutation -> live JSON preview
-2. webhook simulation (tool-calls and end-of-call-report)
+Simulation-first builder for designing and testing a voice agent workflow:
+1. chat -> validated spec mutation -> live JSON preview
+2. webhook simulation for `tool-calls` and `end-of-call-report`
 3. browser-based Vapi Web SDK call start inside Streamlit
+
+## What it does
+
+- Keeps `VoiceAgentSpec` as the canonical source of truth.
+- Returns `chat_reply`, `updated_spec`, `revision_id`, and up to 3 `suggested_prompts` from chat mutations.
+- Supports a configurable `call_intro_message` that is spoken verbatim at browser call start.
+- Compiles the spec into deterministic Vapi prompt/payload output.
+- Exposes a simulation-first webhook flow before live browser calling.
 
 ## Prerequisites
 
-- Python environment compatible with project runtime
-- Environment variables configured:
-  - `OPENAI_API_KEY` (required for builder runtime flows)
-  - `VAPI_API_KEY` (server key for assistant creation)
-  - `VAPI_PUBLIC_KEY` (browser key for the Vapi Web SDK)
+- Python 3.14+
+- Environment variables:
+  - `OPENAI_API_KEY` (required for builder chat mutations)
+  - `VAPI_API_KEY` (required for server-side assistant creation)
+  - `VAPI_PUBLIC_KEY` (required for the browser Web SDK)
   - optional: `VAPI_BASE_URL`, `VAPI_MODEL`, `SQLITE_URL`, `BACKEND_BASE_URL`, `LOG_LEVEL`
 
 ## Setup
 
 1. Install dependencies:
    `pip install -e .`
-2. Start API:
+2. Start the backend:
    `uvicorn app.main:app --reload`
-3. Start UI:
+3. Start the UI:
    `streamlit run frontend/app.py`
 
 Default local endpoints:
 - Backend: `http://localhost:8000`
 - UI: `http://localhost:8501`
 
-## Quick Validation Flow
+## Quick validation flow
 
-### A) Chat -> Spec -> Preview
+### 1) Chat -> Spec -> Preview
 - Send `POST /api/builder/chat` with `session_id` and `user_message`
-- Confirm `chat_reply`, `updated_spec`, and `revision_id` are returned
-- Confirm right-pane JSON updates after each accepted mutation
+- Confirm `chat_reply`, `updated_spec`, `revision_id`, and `suggested_prompts`
+- Confirm the right-pane JSON updates after each accepted mutation
 
-### B) Webhook Simulation
+### 2) Webhook simulation
 - Send valid `tool-calls` and `end-of-call-report` payloads to `POST /api/webhook/vapi`
 - Re-send the same payload to verify duplicate handling (`409`)
-- Send malformed payload to verify rejection (`400`)
+- Send malformed payloads to verify rejection (`400`)
 
-### C) Start Browser Call
+### 3) Browser call start
 - Send `POST /api/voice/generate-web-token` with `agent_id`, `revision_id`, and the current `spec`
-- In Streamlit, click **Start Web Call**, then click the **Open Web Call in a new tab** link
-  - Note: the widget is served on its own top-level page (`GET /web-call`) instead of an embedded
-    Streamlit iframe, because `components.html` iframes do not grant microphone permission and
-    would silently block `getUserMedia`, making the widget button appear unresponsive.
-- On the new tab, click the floating Vapi widget button and confirm the browser prompts for microphone access
-- Confirm the UI shows a browser call session id and safe fallback messaging when credentials are missing
+- In Streamlit, click **Start Web Call**, then open the generated link in a new tab
+- The Vapi widget is served at `GET /web-call` because Streamlit iframes do not grant microphone permission
+- Confirm the browser prompts for microphone access and shows a browser call session id
 
-### D) Browser Call Failure Handling
-- Deny microphone access or use an unsupported browser
-- Confirm the widget shows a safe error message
-- Confirm the builder state remains intact and the current spec preview is unchanged
+### 4) Call intro behavior
+- If `call_intro_message` is set, the assistant uses it verbatim as `first_message`
+- If it is null, the system falls back to an auto-generated intro from `agent_name` and `company_name`
 
-## Running Tests
+## Running tests
 
-Run full suite:
+Run the full suite:
 `pytest -q`
 
-## Contract and Spec Artifacts
+## Specs and contracts
 
 - OpenAPI contract: `specs/001-voice-agent-builder/contracts/openapi.yaml`
 - Data model: `specs/001-voice-agent-builder/data-model.md`
-- Quickstart scenarios: `specs/001-voice-agent-builder/quickstart.md`
+- Quickstart: `specs/001-voice-agent-builder/quickstart.md`
+- Research notes: `specs/001-voice-agent-builder/research.md`
